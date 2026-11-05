@@ -1,0 +1,24 @@
+# Python dependencies of SubgridCGMModel (tested with Python 3.14).
+#
+#   python -m venv venv && venv/bin/pip install -r requirements.txt
+#
+# Clone with submodules first: vis_athenak is installed from its checkout.
+
+# Reading and plotting AthenaK outputs (numpy, h5py, python-dotenv,
+# matplotlib, scipy).
+-e ./vis_athenak[plot]
+
+numpy>=2.5
+scipy>=1.18
+matplotlib>=3.11
+cycler>=0.12
+
+# Models and training.  jax-metal runs JAX on Apple GPUs.
+jax-metal
+optax>=0.2.8
+
+tqdm>=4.70
+scikit-learn>=1.9    # theory/notes/plotting_scripts/cooling_comparision.py
+
+# Optional: monitor_usage.py falls back to /proc without it.
+# psutil

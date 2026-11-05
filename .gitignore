@@ -53,3 +53,19 @@ outputs/
 models/*_dataset_b16/
 models/*_dataset_b16.npz
 **/cache/
+
+# ── Simulation data (local only) ──────────────────────────────────────────────
+simulation_data/
+
+# ── Build artefacts / generated outputs ───────────────────────────────────────
+models/forward_pass_c/build/
+models/forward_pass_c/forward_pass
+models/forward_pass_c/data/
+subgrid_vs_hydro_test/athena
+subgrid_vs_hydro_test/*_run*/
+theory/presentation/slides.html
+theory/presentation/slides.pdf
+theory/presentation/slides.pptx
+theory/presentation/slides_files/
+theory/presentation/figures/*.aux
+theory/presentation/figures/*.log

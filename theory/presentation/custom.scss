@@ -1,0 +1,171 @@
+/*-- scss:defaults --*/
+@import url("https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap");
+
+// Ink and paper, one accent
+$ink:     #15130f;
+$ink-2:   #1e1b16;
+$paper:   #ece5d5;
+$muted:   #8c8473;
+$rule:    #3a352c;
+$accent:  #ff5b37;
+
+$body-bg: $ink;
+$body-color: $paper;
+$link-color: $accent;
+$selection-bg: $accent;
+$selection-color: $ink;
+
+$font-family-sans-serif: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+$font-family-monospace: "IBM Plex Mono", Menlo, monospace;
+$presentation-heading-font: "Fraunces", Georgia, serif;
+$presentation-heading-color: $paper;
+$presentation-heading-font-weight: 600;
+$presentation-heading-text-transform: none;
+$presentation-heading-letter-spacing: -0.01em;
+$presentation-font-size-root: 32px;
+$presentation-line-height: 1.45;
+
+$code-block-bg: $ink-2;
+$code-block-border-color: $rule;
+
+/*-- scss:rules --*/
+.reveal .slides { text-align: left; }
+
+// Slide titles: big serif, hairline rule underneath
+.reveal h2 {
+  font-size: 1.6em;
+  padding-bottom: 0.3em;
+  margin-bottom: 0.9em;
+  border-bottom: 1px solid $rule;
+}
+
+.reveal em { font-family: $presentation-heading-font; font-style: italic; }
+
+// Title slide
+#title-slide {
+  text-align: left;
+
+  .title {
+    font-size: 2.6em;
+    line-height: 1.05;
+    max-width: 14em;
+  }
+  .subtitle {
+    font-family: $font-family-monospace;
+    font-size: 0.75em;
+    color: $accent;
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+    margin-top: 1em;
+  }
+  .quarto-title-authors { justify-content: flex-start; margin-top: 2.5em; }
+  .quarto-title-author { padding-left: 0; }
+  .quarto-title-author-name, .date {
+    font-family: $font-family-monospace;
+    font-size: 0.6em;
+    color: $muted;
+  }
+}
+
+// Section breaks: `# [01]{.part} Name`
+.reveal section.level1 h1 {
+  font-size: 2.8em;
+  font-weight: 400;
+  font-style: italic;
+  text-align: left;
+}
+.reveal .part {
+  display: block;
+  font-family: $font-family-monospace;
+  font-style: normal;
+  font-size: 0.3em;
+  color: $accent;
+  letter-spacing: 0.1em;
+  margin-bottom: 0.4em;
+}
+
+// Lists: en-dash markers, numbers in mono
+.reveal ul { list-style: none; margin-left: 1.2em; }
+.reveal ul > li { position: relative; margin-bottom: 0.35em; }
+.reveal ul > li::before {
+  content: "–";
+  position: absolute;
+  left: -1.1em;
+  color: $accent;
+}
+.reveal ol > li::marker {
+  font-family: $font-family-monospace;
+  color: $accent;
+}
+
+// Highlighter-pen emphasis: [text]{.mark}
+.reveal mark,
+.reveal .mark {
+  background: $accent;
+  color: $ink;
+  padding: 0 0.15em;
+}
+
+// Code: flat block, square corners
+.reveal div.sourceCode,
+.reveal pre {
+  border: none;
+  border-left: 3px solid $accent;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+// Callouts: just a rule and a mono label
+.reveal div.callout {
+  background: none !important;
+  border: none !important;
+  border-left: 3px solid $accent !important;
+  border-radius: 0;
+  box-shadow: none;
+  .callout-header,
+  .callout-title { background: none !important; border: none !important; }
+  .callout-title-container,
+  .callout-title p {
+    font-family: $font-family-monospace;
+    font-size: 0.7em;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: $accent;
+  }
+  .callout-icon-container { display: none; }
+}
+
+// Columns separated by a hairline
+.reveal .columns > .column + .column {
+  box-sizing: border-box;
+  border-left: 1px solid $rule;
+  padding-left: 1.2em;
+}
+
+// Figures and captions
+.reveal img { border-radius: 0; }
+.reveal .figure figcaption,
+.reveal .quarto-figure figcaption {
+  font-family: $font-family-monospace;
+  font-size: 0.5em;
+  color: $muted;
+}
+
+// Footer & slide number in mono
+.reveal .footer,
+.reveal .slide-number {
+  font-family: $font-family-monospace;
+  font-size: 0.45em;
+  color: $muted;
+  background: none;
+  letter-spacing: 0.06em;
+}
+.reveal .progress { height: 2px; color: $accent; }
+
+// Closing slide
+.reveal .closing h2 {
+  border: none;
+  font-size: 3em;
+  font-weight: 400;
+  font-style: italic;
+}

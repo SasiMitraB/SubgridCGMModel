@@ -1,0 +1,271 @@
+---
+title: "Modelling Subgrid Source Terms with Machine Learning"
+author: "Behara Sasi Mitra"
+date: today
+date-format: long
+format:
+  revealjs:
+    theme: [dark, custom.scss]
+    footer: "Behara Sasi Mitra"
+    slide-number: c/t
+    show-slide-number: all
+    progress: true
+    hash: true
+    transition: none
+    background-transition: none
+    code-copy: true
+    code-line-numbers: true
+    highlight-style: zenburn
+    width: 1280
+    height: 720
+    margin: 0.08
+    html-math-method: katex
+    chalkboard: true
+    embed-resources: false
+execute:
+  echo: false
+  warning: false
+---
+
+## Subgrid Source Terms
+
+- The Compressible Euler Equations with Cooling, with subgrid source terms can be written as:
+$$
+\begin{aligned}
+\frac{\partial \langle \rho \rangle}{\partial t} + \nabla \cdot \langle \rho \vec{v} \rangle &= 0 \\
+\frac{\partial \langle \rho \vec{v} \rangle}{\partial t} + \nabla \cdot \left[\frac{\langle \rho \vec v \rangle \otimes \langle \rho \vec v\rangle}{\langle \rho \rangle} + \overline{\overline{\mathsf{R}}} \right] + \nabla \langle P \rangle &= 0 \\
+\frac{\partial \langle E \rangle}{\partial t} + \nabla \cdot \left[ \frac{\left( \langle E \rangle + \langle P \rangle \right) \langle \rho \vec{v} \rangle}{\langle \rho \rangle} + \vec{\mathsf{Q}} \right] &= - \left( \frac{\langle \rho \rangle}{\mu m_p} \right)^2 \Lambda(\widetilde{T}) + \mathsf{C}
+\end{aligned}
+$$
+
+::: {.notes}
+Speaker notes go here. Press `s` in the browser to open the speaker view.
+:::
+
+## Additional Constraints
+
+- $\overline{\overline{\mathsf{R}}}$ is a Positive Semidefinite Matrix.
+- The Coarse temperature can be derived from the coarse pressure
+$$
+\frac{\langle P \rangle}{\gamma - 1} = \langle E \rangle - \frac{1}{2} \mathrm{Tr}\left(\frac{\langle \rho \vec v \rangle \otimes \langle \rho \vec v \rangle}{\langle \rho \rangle}\right) - \frac{1}{2} \mathrm{Tr}\left(\overline{\overline{\mathsf{R}}} \right) \ge 0
+$$
+- $\vec{\mathsf{Q}}$ can be further written in terms of $\overline{\overline{\mathsf{R}}}$ to find a gallilean invariant quantity.
+$$
+\mathsf{Q}_i = \tilde{v_j}\mathsf{R}_{ij} + q_i
+$$
+
+
+# Machine Learning Setup
+
+## Mixing Layer Gate
+
+:::: {.columns}
+
+::: {.column width="42%"}
+- Inputs:
+  - $3 \times 3 \times 3$ stencil
+  - Resolved Conserved Fields
+  - Gradients of Resolved Conserved Fields.
+- Output: $g \in \{ 0, 1\}$
+  - Target = 1 if any subgrid cells are in Mixing Layer temperature zone.
+  - $3$ hidden layers of $128$ neurons.
+:::
+
+::: {.column width="58%"}
+<video src="gate_true_vs_pred_slice_train.mp4" controls loop muted playsinline style="display:block; width: 100%; max-height: 520px; object-fit: contain;"></video>
+:::
+
+::::
+
+## Cooling Correction
+
+:::: {.columns}
+
+::: {.column width="48%"}
+![](figures/cooling_correction.png){style="width: 100%; max-height: 330px; object-fit: contain; display: block;"}
+:::
+
+::: {.column width="52%"}
+![](figures/cooling_zc.png){style="width: 100%; max-height: 330px; object-fit: contain; display: block;"}
+:::
+
+::::
+
+:::: {.columns}
+
+::: {.column width="48%"}
+**Raw cooling term**
+$$
+\langle n^2 \Lambda(T) \rangle = \left( \frac{\langle \rho \rangle}{\mu m_p} \right)^2 \Lambda_{\mathrm{cut}}(\widetilde{T}) + \mathsf{C}
+$$
+:::
+
+::: {.column width="52%"}
+**Target**
+$$
+z_{\mathsf{C}} = \ln \frac{\langle n^2 \Lambda_{\mathrm{cut}}(T) \rangle}{\left( \frac{\langle \rho \rangle}{\mu m_p} \right)^2 \Lambda_{\mathrm{full}}(\widetilde{T})}
+$$
+:::
+
+::::
+
+
+## Cooling Correction: Very simple MLP
+
+:::: {.columns}
+
+::: {.column width="50%"}
+![True vs predicted $z_{\mathsf{C}}$ inside the cooling window](figures/true_vs_pred_train_z_inside.png){style="width: 100%; max-height: 520px; object-fit: contain; display: block;"}
+:::
+
+::: {.column width="50%"}
+![True vs predicted $z_{\mathsf{C}}$ outside the cooling window](figures/true_vs_pred_train_z_outside.png){style="width: 100%; max-height: 520px; object-fit: contain; display: block;"}
+:::
+
+::::
+
+## Cooling Correction: Errors aren't that significant
+
+:::: {.columns}
+
+::: {.column width="50%"}
+![True vs predicted net cooling](figures/true_vs_pred_train_net_cooling.png){style="width: 100%; max-height: 520px; object-fit: contain; display: block;"}
+:::
+
+::: {.column width="50%"}
+![True vs predicted total against time](figures/true_vs_pred_train_total_vs_time.png){style="width: 100%; max-height: 520px; object-fit: contain; display: block;"}
+:::
+
+::::
+
+## Predicting $\overline{\overline{\mathsf{R}}}$ 
+
+- Rewrite this as
+$$
+\mathsf{R}_{ij} = 2 \langle \rho \rangle k_{sg} \mathsf{S}_{ij}, \qquad \mathsf{S}_{ij} = \frac{\mathsf{R}_{ij}}{\mathrm{Tr}(\overline{\overline{\mathsf{R}}})}, \qquad k_{sg} = \mathrm{Tr}(\overline{\overline{\mathsf{R}}})
+$$
+- One model output for $k_{sg}$, five model outputs for $\overline{\overline{\mathsf{S}}}$
+- Enforcing $\langle P \rangle > 0$ gives us a $0 \le k_{sg} \le k_{max}$ letting us define 
+$$
+f = \frac{k_{sg}} { k_{max}} = \frac{1}{1 + e^{z_0}}
+$$
+
+
+## Predicting $\overline{\overline{\mathsf{R}}}$ 
+- $5$ network outputs $z_1...z_5$, converted into $\overline{\overline{S}}$
+- Traceless Symmetric Matrix $A = \Sigma_{k=1}^{5} z_k \mathbb{E}^{(k)}$
+  - $\mathbb{E}^{(k)}$ are taken to be real terms in the Gell-Mann Basis (Particle Physics)
+- Final Normalization: 
+$$
+\overline{\overline{S}} = \frac{e^A}{\mathrm{Tr}(e^A)}
+$$
+- One to One mapping between $z_1...z_5$ and $\overline{\overline{S}}$ and Always Diffrentiable; Ideal for ML training.
+
+## Predicting $\overline{\overline{\mathsf{R}}}$
+![$k_{sg}$ is predicted well. Others could be improved with better training techniques](../../outputs/rvv_20261022_191644/z_true_vs_pred_train.png)
+
+## Subgrid terms aren't dominant when $k_{sg}$ is small.
+
+:::: {.columns}
+
+::: {.column width="33%"}
+- Let us define the Resolved components as
+
+::: {style="font-size: 0.6em;"}
+$$
+F_m = \nabla \cdot \left(\frac{\langle \rho \vec v \rangle \langle \rho \vec v \rangle}{\langle \rho \rangle} \right) + \nabla \langle P \rangle
+$$
+
+$$
+F_E = \nabla \cdot \left[\frac{(\langle E \rangle + \langle P \rangle)\langle \rho \vec v \rangle}{\langle \rho \rangle} \right]
+$$
+:::
+:::
+
+::: {.column width="67%"}
+![](figures/flux_gate.png){style="width: 100%; max-height: 540px; object-fit: contain; display: block;"}
+:::
+
+::::
+
+# Implementing in AthenaK
+
+## Hydro Module Tasklist
+
+![](figures/hydro_tasklist.svg){width=100%}
+
+## Fluxes as Source Terms
+
+- Momentum equation gets a source term $-\nabla \cdot \overline{\overline{\mathsf{R}}}$
+- Energy equation gets an additional source term $-\nabla \cdot \vec{\mathsf{Q}}$
+
+**Why not add them as fluxes?**
+
+:::: {.columns}
+
+::: {.column width="50%"}
+**As fluxes**
+
+1. Must be evaluated at cell edges, but primitives are available at cell centers
+2. Each flux affects two neighbouring cells, need stuff like FOFC.
+:::
+
+::: {.column width="50%"}
+**As source terms**
+
+1. Evaluated at cell centers, where primitives are available
+2. Fewer tasks need updating. No need to handle FOFC. 
+:::
+
+::::
+
+## Timescales for $\Delta t$
+
+The new source terms add two timescales, one per equation.
+
+:::: {.columns}
+
+::: {.column width="50%"}
+**Energy**
+$$
+t_E = \frac{\langle P \rangle / (\gamma - 1)}{\left| \langle n \rangle^2 \Lambda(\widetilde{T})\right| + \left| \mathsf{C} \right| + \left| \nabla \cdot \vec{\mathsf{Q}} \right|}
+$$
+:::
+
+::: {.column width="50%"}
+**Momentum** (direction $d$)
+$$
+t_d = \frac{\langle \rho \rangle \left(|\tilde v_d| + c_d\right)}{\left| \nabla_i \mathsf{R}_{id} \right|}
+$$
+:::
+
+::::
+
+The sound speed is corrected by the subgrid pressure
+$$
+c_d = \sqrt{\frac{\gamma \langle P \rangle + 3 \mathsf{R}_{dd}}{\langle \rho \rangle}}
+$$
+
+
+## Modified CFL Condition
+
+
+- The CFL timescale uses the corrected sound speed
+$$
+t_{\mathrm{CFL}} = \mathrm{CFL} \, \frac{\delta x_d}{|\tilde v_d| + c_d}
+$$
+
+- The timestep is the minimum over all cells and directions
+$$
+\Delta t = \min_{ijk,\, d} \left\{ t_{\mathrm{CFL}},\; \mathrm{CFL}\, t_d,\; \mathrm{CFL}\, t_E \right\}
+$$
+
+## Subgrid Module Tasklist
+
+![](figures/subgrid_tasklist.svg){width=100%}
+
+## Verification Plan
+
+1. Subgrid Module when R, Q, and C are zeroes should match exactly with the hydro run.
+2. Introducing $k_{sg}$ improves the Pressure and Temperature
+3. ???

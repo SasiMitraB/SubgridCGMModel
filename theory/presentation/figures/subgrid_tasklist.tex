@@ -1,0 +1,71 @@
+% Computational tasks of one RK stage with <subgrid>: the Hydro "stagen" list with the
+% subgrid tasks added (athenak/src/subgrid/subgrid_tasks.cpp,
+% Subgrid::AssembleSubgridTasks). Hydro's ConToPrim and NewTimeStep are replaced by the
+% subgrid versions. Communication and SMR/AMR tasks are omitted.
+% Compile with: make -C theory/presentation/figures
+% Colours match theory/presentation/custom.scss (ink / paper / muted / vermilion).
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[scaled=0.95]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{amsmath}
+\usetikzlibrary{calc,arrows.meta}
+
+\definecolor{ink}{HTML}{15130F}
+\definecolor{paper}{HTML}{ECE5D5}
+\definecolor{muted}{HTML}{8C8473}
+\definecolor{accent}{HTML}{FF5B37}
+
+\tikzset{
+  task/.style={rectangle, rounded corners=2pt, draw=muted, line width=1pt,
+    minimum width=6.0cm, minimum height=2.3cm, text width=5.6cm, align=left,
+    inner sep=8pt, text=paper},
+  newtask/.style={task, draw=accent, line width=1.6pt, fill=accent!18!ink},
+  flow/.style={-{Stealth[length=8pt,width=7pt]}, line width=1pt, draw=paper},
+  tag/.style={anchor=south west, inner sep=0pt, text=muted, font=\ttfamily\small},
+}
+
+% \mktask{style}{id}{position}{name}{description}
+\newcommand{\mktask}[5]{%
+  \node[#1] (#2) at (#3) {{\large\bfseries\ttfamily #4}\\[4pt]{\normalsize #5}};}
+
+\begin{document}
+\begin{tikzpicture}
+  % ---- row 1: unchanged Hydro tasks ------------------------------------------
+  \mktask{task}{n1}{0,0}{CopyCons}{$u_1 \leftarrow u_0$ at the first stage}
+  \mktask{task}{n2}{7.0,0}{Fluxes}{reconstruct, Riemann solve $\to \mathbf{F}$}
+  \mktask{task}{n3}{14.0,0}{RKUpdate}{$u_0 \leftarrow \gamma_0 u_0 + \gamma_1 u_1 - \beta\,\Delta t\,\nabla\!\cdot\!\mathbf{F}$}
+
+  % ---- row 2: source terms and BCs -------------------------------------------
+  \mktask{task}{n4}{0,-3.4}{HydroSrcTerms}{$u_0 \mathrel{+}= \beta\,\Delta t\,S(w_0)$\\ cooling, user terms}
+  \mktask{newtask}{n5}{7.0,-3.4}{Subgrid\\Source Terms}{$\rho\vec v \mathrel{-}= \beta\,\Delta t\,\nabla\!\cdot\!\mathsf{R}$\\
+    $E \mathrel{+}= \beta\,\Delta t\,(\mathsf{C} - \nabla\!\cdot\!\vec{\mathsf{Q}})$}
+  \mktask{task}{n6}{14.0,-3.4}{ApplyPhysicalBCs}{set boundary conditions on $u_0$}
+
+  % ---- row 3: subgrid evaluation, replaces ConToPrim and NewTimeStep ---------
+  \mktask{newtask}{n7}{0,-6.8}{Predict Subgrid\\Quantities}{$u_0 \to k_{sg},\ \mathsf{R},\ \vec{\mathsf{Q}},\ \mathsf{C}$\\
+    then $\nabla\!\cdot\!\mathsf{R},\ \nabla\!\cdot\!\vec{\mathsf{Q}}$}
+  \mktask{newtask}{n8}{7.0,-6.8}{Subgrid Conserved\\to Primitives}{$u_0 \to w_0$ with\\
+    $e = E - \tfrac{1}{2}\rho v^2 - \tfrac{1}{2}\mathrm{Tr}\,\mathsf{R}$}
+  \mktask{newtask}{n9}{14.0,-6.8}{Subgrid New $\boldsymbol{\Delta t}$}{last stage only:\\
+    $\Delta t = \min\{t_{\mathrm{CFL}},\ \mathrm{CFL}\,t_d,\ \mathrm{CFL}\,t_E\}$}
+
+  \node[tag] at ([yshift=4pt]n1.north west) {stagen with <subgrid> \quad (repeats every RK stage)};
+
+  % ---- legend, top right, level with the tag --------------------------------
+  \node[anchor=south east, inner sep=0pt, text=muted, font=\small]
+    (l2t) at ([yshift=4pt]n3.north east) {Hydro task (unchanged)};
+  \node[task, anchor=east, minimum width=0.6cm, minimum height=0.3cm, text width=,
+    inner sep=0pt] (l2) at ([xshift=-5pt]l2t.west) {};
+  \node[anchor=east, inner sep=0pt, text=muted, font=\small]
+    (l1t) at ([xshift=-14pt]l2.west) {new subgrid task};
+  \node[newtask, anchor=east, minimum width=0.6cm, minimum height=0.3cm, text width=,
+    inner sep=0pt] (l1) at ([xshift=-5pt]l1t.west) {};
+
+  % ---- arrows ----------------------------------------------------------------
+  \foreach \a/\b in {n1/n2, n2/n3, n4/n5, n5/n6, n7/n8, n8/n9}
+    \draw[flow] (\a.east) -- (\b.west);
+  \draw[flow] (n3.south) -- ++(0,-0.85) -| (n4.north);
+  \draw[flow] (n6.south) -- ++(0,-0.85) -| (n7.north);
+\end{tikzpicture}
+\end{document}

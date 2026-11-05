@@ -1,0 +1,51 @@
+% Computational tasks of one RK stage in the AthenaK Hydro module
+% (athenak/src/hydro/hydro_tasks.cpp, Hydro::AssembleHydroTasks, "stagen" list).
+% Communication and SMR/AMR tasks are omitted. Compile with: make -C theory/presentation/figures
+% Colours match theory/presentation/custom.scss (ink / paper / vermilion).
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[scaled=0.95]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{amsmath}
+\usetikzlibrary{calc,arrows.meta}
+
+\definecolor{paper}{HTML}{ECE5D5}
+\definecolor{muted}{HTML}{8C8473}
+\definecolor{accent}{HTML}{FF5B37}
+
+\tikzset{
+  task/.style={rectangle, rounded corners=2pt, draw=accent, line width=1pt,
+    minimum width=6.0cm, minimum height=2.3cm, text width=5.6cm, align=left,
+    inner sep=8pt, text=paper},
+  flow/.style={-{Stealth[length=8pt,width=7pt]}, line width=1pt, draw=paper},
+  tag/.style={anchor=south west, inner sep=0pt, text=muted, font=\ttfamily\small},
+}
+
+% \mktask{id}{position}{name}{description}
+\newcommand{\mktask}[4]{%
+  \node[task] (#1) at (#2) {{\large\bfseries\ttfamily #3}\\[4pt]{\normalsize #4}};}
+
+\begin{document}
+\begin{tikzpicture}
+  % ---- row 1 -------------------------------------------------------------
+  \mktask{n1}{0,0}{CopyCons}{$u_1 \leftarrow u_0$ at the first stage}
+  \mktask{n2}{7.0,0}{Fluxes}{reconstruct, Riemann solve $\to \mathbf{F}$}
+  \mktask{n3}{14.0,0}{RKUpdate}{$u_0 \leftarrow \gamma_0 u_0 + \gamma_1 u_1 - \beta\,\Delta t\,\nabla\!\cdot\!\mathbf{F}$}
+
+  % ---- row 2 -------------------------------------------------------------
+  \mktask{n4}{0,-3.4}{HydroSrcTerms}{$u_0 \mathrel{+}= \beta\,\Delta t\,S(w_0)$\\ cooling, user terms}
+  \mktask{n5}{7.0,-3.4}{ApplyPhysicalBCs}{set boundary conditions on $u_0$}
+  \mktask{n6}{14.0,-3.4}{ConToPrim}{$u_0 \to w_0$}
+
+  % ---- row 3 -------------------------------------------------------------
+  \mktask{n7}{0,-6.8}{NewTimeStep}{last stage only:\\ $\Delta t = C\min\,\Delta x/(|v|+c_s)$}
+
+  \node[tag] at ([yshift=4pt]n1.north west) {stagen \quad (repeats every RK stage)};
+
+  % ---- arrows ------------------------------------------------------------
+  \foreach \a/\b in {n1/n2, n2/n3, n4/n5, n5/n6}
+    \draw[flow] (\a.east) -- (\b.west);
+  \draw[flow] (n3.south) -- ++(0,-0.85) -| (n4.north);
+  \draw[flow] (n6.south) -- ++(0,-0.85) -| (n7.north);
+\end{tikzpicture}
+\end{document}
