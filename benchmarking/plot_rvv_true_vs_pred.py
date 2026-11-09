@@ -254,12 +254,20 @@ if __name__ == "__main__":
     parser.add_argument("--fps", type=int, default=8)
     parser.add_argument("--loss-out", default="benchmarking/rvv_loss.png",
                         help="training / validation loss vs epoch; empty string to skip")
+    parser.add_argument("--backend", choices=["jax", "cpp"], default="jax",
+                        help="predict with JAX or with the C++ / Kokkos forward pass "
+                             "(models/forward_pass_c, see benchmarking/cpp_backend.py)")
     args = parser.parse_args()
 
     m, X, Y, t = load_model_and_split(args.model, load_dataset, args.split)
 
     f_t, S_t = Y[:, 0].astype(np.float64), np.asarray(unpack_S(jnp.asarray(Y)), dtype=np.float64)
-    f_p, S_p = predict_frames(m, X)
+    if args.backend == "cpp":
+        from benchmarking.cpp_backend import rvv_predict
+        z_p, f_p, S_p = rvv_predict(m, args.model, X)
+    else:
+        f_p, S_p = predict_frames(m, X)
+        z_p = predict_z(m, X) if args.z_out else None
     f_p, S_p = f_p.astype(np.float64), S_p.astype(np.float64)
     title = f"{args.split}: {len(X)} frames, {f_t.size} cells"
 
@@ -269,7 +277,7 @@ if __name__ == "__main__":
         plot_tensor(f_t.ravel(), f_p.ravel(), S_t.reshape(-1, 3, 3), S_p.reshape(-1, 3, 3),
                     title, args.tensor_out)
     if args.z_out:
-        plot_z(true_z(Y).reshape(-1, 6), predict_z(m, X).reshape(-1, 6), f_t.ravel(),
+        plot_z(true_z(Y).reshape(-1, 6), z_p.reshape(-1, 6), f_t.ravel(),
                m["f_shape"], title, args.z_out)
     if args.temp_out:
         k_max = 10.0**X[:, channels.index("log_kmax")].astype(np.float64)

@@ -268,9 +268,9 @@ def plot_gate(f, cell, gated, err, out):
         ax.set(xlim=LOGF_RANGE, xticks=[-8, -6, -4, -2, 0])
     for ax in axes[0]:
         ax.tick_params(labelbottom=True)
-        ax.set_xlabel(r"$\log_{10} f$")
+        ax.set_xlabel(r"$\log_{10}\,(k_\mathrm{sg} / k_\mathrm{max})$")
     for ax in axes[1]:
-        ax.set_xlabel(r"$\log_{10} f_\mathrm{cut}$")
+        ax.set_xlabel(r"$\log_{10}\,(k_\mathrm{sg} / k_\mathrm{max})_\mathrm{cut}$")
     for ax, tag in zip(axes.flat, "abcd"):
         ax.text(0.98, 0.04, f"({tag})", transform=ax.transAxes,
                 ha="right", va="bottom", fontsize=ns.SMALL, color=ns.MUTED)

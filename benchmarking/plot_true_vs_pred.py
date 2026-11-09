@@ -205,11 +205,19 @@ if __name__ == "__main__":
     parser.add_argument("--fps", type=int, default=8)
     parser.add_argument("--loss-out", default="benchmarking/loss.png",
                         help="training / validation loss vs epoch; empty string to skip")
+    parser.add_argument("--backend", choices=["jax", "cpp"], default="jax",
+                        help="predict with JAX or with the C++ / Kokkos forward pass "
+                             "(models/forward_pass_c, see benchmarking/cpp_backend.py)")
     args = parser.parse_args()
 
     m, X, Y, t = load_model_and_split(args.model, load_dataset, args.split)
-    X, Y = jnp.asarray(X), jnp.asarray(Y)
-    z_pred, gate = predict(m, X, Y)
+    if args.backend == "cpp":
+        from benchmarking.cpp_backend import cooling_predict
+        z_pred, gate = map(jnp.asarray, cooling_predict(m, args.model, X, Y))
+        X, Y = jnp.asarray(X), jnp.asarray(Y)
+    else:
+        X, Y = jnp.asarray(X), jnp.asarray(Y)
+        z_pred, gate = predict(m, X, Y)
     s = scores(z_pred, gate, Y, m["k_cut"])
     z, g, inside = map(np.asarray, targets(Y, m["k_cut"]))
     C_pred = np.asarray(correction(z_pred, gate, Y))

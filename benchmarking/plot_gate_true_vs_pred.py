@@ -252,11 +252,18 @@ if __name__ == "__main__":
     parser.add_argument("--fps", type=int, default=8)
     parser.add_argument("--loss-out", default="benchmarking/gate_loss.png",
                         help="training / validation loss vs epoch; empty string to skip")
+    parser.add_argument("--backend", choices=["jax", "cpp"], default="jax",
+                        help="predict with JAX or with the C++ / Kokkos forward pass "
+                             "(models/forward_pass_c, see benchmarking/cpp_backend.py)")
     args = parser.parse_args()
 
     m, X, F, t = load_model_and_split(args.model, load_dataset, args.split)
     Y = np.asarray(gate(F, m["min_frac"]))
-    P = predict(m, X)
+    if args.backend == "cpp":
+        from benchmarking.cpp_backend import gate_probability
+        P = gate_probability(m, args.model, X)
+    else:
+        P = predict(m, X)
     plot(P.ravel(), Y.ravel(), F.ravel(), args.threshold,
          f"{args.split}: {len(X)} frames, {Y.size} cells, gate = 1 where f_mix > {m['min_frac']:g}",
          args.out)
