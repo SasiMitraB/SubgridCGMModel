@@ -1,6 +1,7 @@
 """
-Benchmark of the cooling-correction model trained by models/cooling_model.py on the coarse
-cells of the selected frames (default: the held-out validation frames). The quantity shown
+Benchmark of the cooling-correction model trained by models/cooling_model.py (or its
+conserved-variable version models/conserved/cooling_model.py: the pickle names the module) on
+the coarse cells of the selected frames (default: the held-out validation frames). The quantity shown
 is the net cooling <n^2 Lcut(T)>, the coarse cooling (<rho>/mu m_u)^2 Lcut(T_CG) plus the
 predicted correction C (eq-cooling, eq-cooling-model), against the true one:
 
@@ -19,6 +20,8 @@ predicted correction C (eq-cooling, eq-cooling-model), against the true one:
 """
 
 import argparse
+import importlib
+import pickle
 import sys
 from pathlib import Path
 
@@ -30,7 +33,6 @@ from matplotlib.colors import LogNorm
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from benchmarking.common import load_model_and_split, plot_loss
-from models.cooling_model import correction, load_dataset, predict, scores, targets
 
 def log_net(q, floor):
     """log10 of the net cooling q [erg cm^-3 s^-1] >= 0. Cells with no cooling (q = 0, most of
@@ -207,10 +209,15 @@ if __name__ == "__main__":
                         help="training / validation loss vs epoch; empty string to skip")
     parser.add_argument("--backend", choices=["jax", "cpp"], default="jax",
                         help="predict with JAX or with the C++ / Kokkos forward pass "
-                             "(models/forward_pass_c, see benchmarking/cpp_backend.py)")
+                             "(athenak/src/subgrid/forward_pass, see benchmarking/cpp_backend.py)")
     args = parser.parse_args()
 
-    m, X, Y, t = load_model_and_split(args.model, load_dataset, args.split)
+    with open(args.model, "rb") as f:
+        mod = importlib.import_module(pickle.load(f).get("module", "models.cooling_model"))
+    correction, predict, scores, targets = mod.correction, mod.predict, mod.scores, mod.targets
+    m, X, Y, t = load_model_and_split(args.model, mod.load_dataset, args.split)
+    if args.backend == "cpp" and m.get("inputs") != "conserved":
+        parser.error("the C++ forward pass builds the conserved-variable inputs only")
     if args.backend == "cpp":
         from benchmarking.cpp_backend import cooling_predict
         z_pred, gate = map(jnp.asarray, cooling_predict(m, args.model, X, Y))

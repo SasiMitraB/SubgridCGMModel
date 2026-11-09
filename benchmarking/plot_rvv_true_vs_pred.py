@@ -256,18 +256,17 @@ if __name__ == "__main__":
                         help="training / validation loss vs epoch; empty string to skip")
     parser.add_argument("--backend", choices=["jax", "cpp"], default="jax",
                         help="predict with JAX or with the C++ / Kokkos forward pass "
-                             "(models/forward_pass_c, see benchmarking/cpp_backend.py)")
+                             "(not available for this model, see benchmarking/cpp_backend.py)")
     args = parser.parse_args()
 
     m, X, Y, t = load_model_and_split(args.model, load_dataset, args.split)
 
     f_t, S_t = Y[:, 0].astype(np.float64), np.asarray(unpack_S(jnp.asarray(Y)), dtype=np.float64)
     if args.backend == "cpp":
-        from benchmarking.cpp_backend import rvv_predict
-        z_p, f_p, S_p = rvv_predict(m, args.model, X)
-    else:
-        f_p, S_p = predict_frames(m, X)
-        z_p = predict_z(m, X) if args.z_out else None
+        parser.error("the C++ forward pass now runs the conserved-variable models only; "
+                     "the R shape model is not ported yet")
+    f_p, S_p = predict_frames(m, X)
+    z_p = predict_z(m, X) if args.z_out else None
     f_p, S_p = f_p.astype(np.float64), S_p.astype(np.float64)
     title = f"{args.split}: {len(X)} frames, {f_t.size} cells"
 

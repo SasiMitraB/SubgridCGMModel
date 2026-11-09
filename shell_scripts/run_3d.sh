@@ -30,7 +30,9 @@
 #   hr_build_mpi links the system OpenMPI; miniconda's mpirun would launch
 #   MPI_NP independent serial copies instead of one parallel job.
 #
-# Output directory : ${OUT_ROOT:-/data/sasi/simulation_outputs}/kh3d_<N>x<4N>x<N>/
+# Output directory : ${OUT_ROOT}/kh3d_<N>x<4N>x<N>/, OUT_ROOT defaulting to
+#                    <PROJECT_ROOT>/simulation_outputs for N = 16 and to
+#                    /data/sasi/simulation_outputs otherwise
 # Log file         : <output_dir>/kh3d_<N>x<4N>x<N>.log
 # =============================================================================
 
@@ -91,7 +93,13 @@ esac
 ATHENA="${BUILD_SRC}/athena"
 
 TAG="kh3d_${NX[0]}x${NX[1]}x${NX[2]}"
-OUT_ROOT="${OUT_ROOT:-/data/sasi/simulation_outputs}"
+# N = 16 runs are small (~70 MB) and live on the local disk in the project;
+# larger ones go to the HDD
+if (( N == 16 )); then
+    OUT_ROOT="${OUT_ROOT:-${PROJECT_ROOT}/simulation_outputs}"
+else
+    OUT_ROOT="${OUT_ROOT:-/data/sasi/simulation_outputs}"
+fi
 OUT_DIR="${OUT_ROOT}/${TAG}"
 ATHINPUT="${OUT_DIR}/${TAG}.athinput"
 if (( DRY_RUN )); then

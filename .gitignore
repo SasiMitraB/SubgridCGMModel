@@ -15,6 +15,7 @@ data/files/
 data/data_saves/
 outputs/data_cache/
 runs/
+simulation_outputs/
 **/*.bin
 *.npy
 *.rst
@@ -52,6 +53,7 @@ theory/notes/Overleaf/
 outputs/
 models/*_dataset_b16/
 models/*_dataset_b16.npz
+models/conserved/*_dataset_b16/
 **/cache/
 
 # ── Simulation data (local only) ──────────────────────────────────────────────
@@ -59,6 +61,7 @@ simulation_data/
 
 # ── Build artefacts / generated outputs ───────────────────────────────────────
 models/forward_pass_c/build/
+models/forward_pass_c/build_gpu/
 models/forward_pass_c/forward_pass
 models/forward_pass_c/data/
 subgrid_vs_hydro_test/athena

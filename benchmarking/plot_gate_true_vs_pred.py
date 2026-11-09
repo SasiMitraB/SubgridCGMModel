@@ -1,5 +1,6 @@
 """
-Benchmark of the mixing-layer gate trained by models/gate_model.py on the coarse cells of the
+Benchmark of the mixing-layer gate trained by models/gate_model.py (or its conserved-variable
+version models/conserved/gate_model.py: the pickle names the module) on the coarse cells of the
 selected frames (default: the held-out validation frames):
 
   --out       five panels: the confusion matrix at the decision threshold, the predicted
@@ -18,6 +19,8 @@ selected frames (default: the held-out validation frames):
 """
 
 import argparse
+import importlib
+import pickle
 import sys
 from pathlib import Path
 
@@ -29,7 +32,6 @@ from matplotlib.colors import ListedColormap
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from benchmarking.common import load_model_and_split, model_input, plot_loss
-from models.gate_model import apply, features, gate, load_dataset
 
 OUTCOMES = ["TN", "FP", "FN", "TP"]  # index 2 * true + predicted
 OUTCOME_COLORS = ["#f2f2f2", "#e8a33d", "#c0392b", "#2e86c1"]
@@ -37,11 +39,16 @@ LINE_COLORS = ["0.55", "#e8a33d", "#c0392b", "#2e86c1"]  # OUTCOMES, visible on 
 FMIX_PER_DECADE = 4
 
 
-def predict(m, X):
+def gate_module(path):
+    """The module that trained the gate model at path (models.gate_model for older pickles)."""
+    with open(path, "rb") as f:
+        return importlib.import_module(pickle.load(f).get("module", "models.gate_model"))
+
+
+def predict(mod, m, X):
     """Gate probability (frames, nz, ny, nx) for cached inputs X, one frame at a time."""
-    return np.concatenate([np.asarray(jax.nn.sigmoid(apply(m["params"],
-                                                           model_input(m, features(x[None])[0]))))
-                           for x in X])
+    return np.concatenate([np.asarray(jax.nn.sigmoid(
+        mod.apply(m["params"], model_input(m, mod.features(x[None])[0])))) for x in X])
 
 
 def sweep(p, y):
@@ -254,16 +261,19 @@ if __name__ == "__main__":
                         help="training / validation loss vs epoch; empty string to skip")
     parser.add_argument("--backend", choices=["jax", "cpp"], default="jax",
                         help="predict with JAX or with the C++ / Kokkos forward pass "
-                             "(models/forward_pass_c, see benchmarking/cpp_backend.py)")
+                             "(athenak/src/subgrid/forward_pass, see benchmarking/cpp_backend.py)")
     args = parser.parse_args()
 
-    m, X, F, t = load_model_and_split(args.model, load_dataset, args.split)
-    Y = np.asarray(gate(F, m["min_frac"]))
+    mod = gate_module(args.model)
+    m, X, F, t = load_model_and_split(args.model, mod.load_dataset, args.split)
+    Y = np.asarray(mod.gate(F, m["min_frac"]))
     if args.backend == "cpp":
+        if m.get("inputs") != "conserved":
+            parser.error("the C++ forward pass builds the conserved-variable features only")
         from benchmarking.cpp_backend import gate_probability
         P = gate_probability(m, args.model, X)
     else:
-        P = predict(m, X)
+        P = predict(mod, m, X)
     plot(P.ravel(), Y.ravel(), F.ravel(), args.threshold,
          f"{args.split}: {len(X)} frames, {Y.size} cells, gate = 1 where f_mix > {m['min_frac']:g}",
          args.out)
