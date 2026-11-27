@@ -1,6 +1,7 @@
 """
 Predicted against true subgrid momentum flux R over every coarse cell of the held-out
-(validation) frames, for a model trained by models/rvv_tensor_model.py.  R is compared in
+(validation) frames, for a model trained by models/rvv_tensor_model.py or its conserved-input
+version models/conserved/rvv_model.py (the pickle names the module).  R is compared in
 the two pieces the model predicts and in the dimensionless tensor they build,
   R_ij / (<rho> k_max) = 2 f S_ij                                       (eq-R-split, eq-f)
 which is what enters the momentum and energy equations (up to the resolved <rho> k_max).
@@ -25,6 +26,8 @@ Writes
 """
 
 import argparse
+import importlib
+import pickle
 import sys
 from pathlib import Path
 
@@ -259,14 +262,24 @@ if __name__ == "__main__":
                              "(not available for this model, see benchmarking/cpp_backend.py)")
     args = parser.parse_args()
 
-    m, X, Y, t = load_model_and_split(args.model, load_dataset, args.split)
+    with open(args.model, "rb") as fh:
+        conserved_mod = pickle.load(fh).get("inputs") == "conserved"
+    if conserved_mod:
+        mod = importlib.import_module("models.conserved.rvv_model")
+        m, X, Y, t = load_model_and_split(args.model, mod.load_dataset, args.split)
+    else:
+        m, X, Y, t = load_model_and_split(args.model, load_dataset, args.split)
 
     f_t, S_t = Y[:, 0].astype(np.float64), np.asarray(unpack_S(jnp.asarray(Y)), dtype=np.float64)
     if args.backend == "cpp":
         parser.error("the C++ forward pass now runs the conserved-variable models only; "
                      "the R shape model is not ported yet")
-    f_p, S_p = predict_frames(m, X)
-    z_p = predict_z(m, X) if args.z_out else None
+    if conserved_mod:
+        f_p, S_p = mod.predict_frames(m, X)
+        z_p = mod.predict_z(m, X) if args.z_out else None
+    else:
+        f_p, S_p = predict_frames(m, X)
+        z_p = predict_z(m, X) if args.z_out else None
     f_p, S_p = f_p.astype(np.float64), S_p.astype(np.float64)
     title = f"{args.split}: {len(X)} frames, {f_t.size} cells"
 
@@ -279,12 +292,14 @@ if __name__ == "__main__":
         plot_z(true_z(Y).reshape(-1, 6), z_p.reshape(-1, 6), f_t.ravel(),
                m["f_shape"], title, args.z_out)
     if args.temp_out:
-        k_max = 10.0**X[:, channels.index("log_kmax")].astype(np.float64)
+        k_max = (np.asarray(mod.k_max(X.astype(np.float64))) if conserved_mod
+                 else 10.0**X[:, channels.index("log_kmax")].astype(np.float64))
         plot_temperature(f_t.ravel(), f_p.ravel(), k_max.ravel(), title, args.temp_out)
     if args.loss_out:
         plot_loss(m["history"], [("", "total"), ("_trace", r"trace: MSE of $\ln f$"),
                                  ("_temp", r"temp: MSE of $\ln T_{CG}$"),
-                                 ("_shape", r"shape: $\Vert\Delta\mathsf{S}\Vert_F^2$, $f > f_{shape}$")],
+                                 ("_shape", r"shape: $\Vert\Delta\mathsf{S}\Vert_F^2$, $f > f_{shape}$"),
+                                 ("_R", r"R: $\sum\Vert\Delta R\Vert_F^2 / \sum\Vert R\Vert_F^2$")],
                   "loss", args.loss_out)
     if args.anim_out:
         animate(f_t, f_p, S_t, S_p, m["f_shape"], t, args.anim_out, args.fps)

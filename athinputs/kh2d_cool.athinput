@@ -1,0 +1,85 @@
+<comment>
+problem   = Kelvin-Helmholtz instability with radiative cooling (2D)
+reference = Lecoanet et al., Fielding et al.
+# Same <problem>/<units> as the 3D kh3d runs (athinputs/kh_fid3D_64_cool.athinput), but in a
+# 10 x 20 box with the interface at y=0 (cold_frac=0.5). The resolution is set per run by
+# run_kh2d_sweep.sh (mesh/nx1, mesh/nx2, meshblock/nx1, meshblock/nx2).
+
+<job>
+basename  = KH
+
+<mesh>
+nghost    = 2
+nx1       = 64          # Number of zones in X1-direction
+x1min     = -5.0
+x1max     = 5.0
+ix1_bc    = periodic
+ox1_bc    = periodic
+
+nx2       = 128         # Number of zones in X2-direction
+x2min     = -10.0
+x2max     = 10.0
+ix2_bc    = reflect
+ox2_bc    = user        # constant_bcs in kh_radiative_cooling.cpp
+
+nx3       = 1
+x3min     = -0.5
+x3max     = 0.5
+ix3_bc    = periodic
+ox3_bc    = periodic
+
+<meshblock>
+nx1       = 16
+nx2       = 32
+nx3       = 1
+
+<time>
+evolution  = dynamic
+integrator = rk2
+cfl_number = 0.4
+nlim       = -1
+tlim       = 10.0       # Myr
+ndiag      = 1000
+
+<hydro>
+eos         = ideal
+reconstruct = plm
+rsolver     = hllc
+nscalars    = 1
+fofc        = false
+gamma       = 1.666667
+
+<hydro_srcterms>
+ism_cooling = true
+hrate       = 0
+
+<problem>
+iprob     = 2           # tanh shear layer + white-noise vy at the interface (as the 3D runs)
+amp       = 0.05        # amplitude of the vy perturbation (in units of du)
+sigma     = 0.5         # width of gaussian profile
+vx_hot    = 28.18181822 # hot phase velocity  (+27.56 km/s)
+vx_cold   = -2.8181818  # cold phase velocity (-2.76 km/s)
+a_char    = 0.125       # width of tanh profile
+rho_cold  = 0.1
+rho_hot   = 0.001
+press     = 14.02645    # P/k ~ 1625 K cm^-3
+cold_frac = 0.5         # interface at y=0
+
+<units>
+length_cgs = 3.08568e+18  # 1 pc
+mass_cgs   = 4.91417e+31  # rho_unit = 1.6726e-24 g/cm^3
+time_cgs   = 3.15576e+13  # 1 Myr
+mu         = 0.62
+
+<output1>
+file_type = hst
+dt        = 0.04
+
+<output2>
+file_type = bin
+variable  = hydro_w
+dt        = 0.08
+
+<output3>
+file_type = rst
+dt        = 1

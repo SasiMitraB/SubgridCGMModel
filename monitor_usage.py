@@ -15,32 +15,108 @@ import subprocess
 
 
 def get_cpu_usage(interval=0.2):
-    """Calculate overall CPU usage percentage."""
+    """Return (overall CPU %, [per-core CPU %]) sampled over `interval` seconds."""
     try:
         import psutil
-        return psutil.cpu_percent(interval=interval)
+        per_core = psutil.cpu_percent(interval=interval, percpu=True)
+        total = sum(per_core) / len(per_core) if per_core else 0.0
+        return total, per_core
     except ImportError:
         pass
 
     def read_cpu_times():
+        """Map 'cpu' (aggregate) and 'cpuN' -> (idle, total) jiffies."""
+        times = {}
         with open("/proc/stat", "r") as f:
-            line = f.readline()
-        parts = [float(x) for x in line.split()[1:8]]
-        idle = parts[3] + parts[4]
-        total = sum(parts)
-        return idle, total
+            for line in f:
+                if not line.startswith("cpu"):
+                    break
+                fields = line.split()
+                parts = [float(x) for x in fields[1:8]]
+                times[fields[0]] = (parts[3] + parts[4], sum(parts))
+        return times
 
-    try:
-        idle1, total1 = read_cpu_times()
-        time.sleep(interval)
-        idle2, total2 = read_cpu_times()
-        idle_delta = idle2 - idle1
-        total_delta = total2 - total1
+    def pct(t1, t2):
+        idle_delta = t2[0] - t1[0]
+        total_delta = t2[1] - t1[1]
         if total_delta <= 0:
             return 0.0
         return max(0.0, min(100.0, 100.0 * (1.0 - idle_delta / total_delta)))
+
+    try:
+        s1 = read_cpu_times()
+        time.sleep(interval)
+        s2 = read_cpu_times()
+        cores = sorted((k for k in s2 if k != "cpu" and k in s1), key=lambda k: int(k[3:]))
+        return pct(s1["cpu"], s2["cpu"]), [pct(s1[k], s2[k]) for k in cores]
     except Exception:
-        return None
+        return None, []
+
+
+def parse_cpu_list(text):
+    """Parse a kernel CPU list like '0-15,20,22-23' into a list of ints."""
+    cpus = []
+    for chunk in text.strip().split(","):
+        if not chunk:
+            continue
+        if "-" in chunk:
+            lo, hi = chunk.split("-")
+            cpus.extend(range(int(lo), int(hi) + 1))
+        else:
+            cpus.append(int(chunk))
+    return cpus
+
+
+_CPU_INFO = None
+
+
+def get_cpu_info():
+    """Static CPU info (cached): model name and hybrid P/E-core classification.
+
+    On Intel hybrid CPUs (Alder Lake and later) the kernel lists the logical CPUs of
+    each core type in /sys/devices/cpu_core/cpus (P-cores) and
+    /sys/devices/cpu_atom/cpus (E-cores). On non-hybrid CPUs these don't exist.
+    """
+    global _CPU_INFO
+    if _CPU_INFO is not None:
+        return _CPU_INFO
+
+    model = None
+    try:
+        with open("/proc/cpuinfo", "r") as f:
+            for line in f:
+                if line.startswith("model name"):
+                    model = line.split(":", 1)[1].strip()
+                    break
+    except Exception:
+        pass
+
+    def physical_cores(cpus):
+        """Count distinct physical cores among logical CPUs (SMT siblings share one)."""
+        cores = set()
+        for c in cpus:
+            try:
+                with open(f"/sys/devices/system/cpu/cpu{c}/topology/thread_siblings_list") as f:
+                    cores.add(f.read().strip())
+            except Exception:
+                cores.add(str(c))
+        return len(cores)
+
+    core_types = {}  # logical cpu index -> "P" / "E"
+    groups = []      # (type letter, logical cpu list, physical core count)
+    for letter, sysdir in (("P", "cpu_core"), ("E", "cpu_atom")):
+        try:
+            with open(f"/sys/devices/{sysdir}/cpus") as f:
+                cpus = parse_cpu_list(f.read())
+        except Exception:
+            continue
+        if cpus:
+            groups.append((letter, cpus, physical_cores(cpus)))
+            for c in cpus:
+                core_types[c] = letter
+
+    _CPU_INFO = {"model": model, "core_types": core_types, "groups": groups}
+    return _CPU_INFO
 
 
 def get_ram_usage():
@@ -218,8 +294,33 @@ def format_bar(percent, length=20):
     return f"[{'#' * filled}{'.' * (length - filled)}] {percent:5.1f}%"
 
 
-def display_stats(cpu_interval=0.2):
-    cpu = get_cpu_usage(interval=cpu_interval)
+def format_per_core(per_core, width, bar_len=6, core_types=None):
+    """Lay out per-core mini bars in a grid that fits within `width` columns.
+
+    Each cell is labelled with the core type ('P'/'E') on hybrid CPUs, else 'C'.
+    """
+    if not per_core:
+        return []
+    core_types = core_types or {}
+    label_w = len(str(len(per_core) - 1))
+    cell_w = 1 + label_w + 1 + (bar_len + 2) + 1 + 6  # "C" + idx + " " + [bar] + " " + "100.0%"
+    gap = 3
+    ncols = max(1, (width - 2 + gap) // (cell_w + gap))
+    nrows = (len(per_core) + ncols - 1) // ncols
+    out = []
+    for r in range(nrows):
+        cells = []
+        for c in range(ncols):
+            i = c * nrows + r  # column-major: cores run top-to-bottom
+            if i < len(per_core):
+                cells.append(f"{core_types.get(i, 'C')}{i:0{label_w}d} {format_bar(per_core[i], bar_len)}")
+        out.append("  " + (" " * gap).join(cells))
+    return out
+
+
+def display_stats(cpu_interval=0.2, show_cores=True):
+    cpu, per_core = get_cpu_usage(interval=cpu_interval)
+    cpu_info = get_cpu_info()
     ram = get_ram_usage()
     gpus = get_gpu_usage()
     tasks = get_active_tasks()
@@ -230,11 +331,36 @@ def display_stats(cpu_interval=0.2):
     lines.append(f"  SYSTEM RESOURCE MONITOR - {time.strftime('%Y-%m-%d %H:%M:%S')}")
     lines.append("=" * width)
 
+    # CPU model and core-type layout
+    if cpu_info["model"]:
+        lines.append(f"  CPU Model   : {cpu_info['model']}")
+    if cpu_info["groups"]:
+        desc = " + ".join(
+            f"{n_phys} {letter}-cores ({len(cpus)} threads, CPU {cpus[0]}-{cpus[-1]})"
+            for letter, cpus, n_phys in cpu_info["groups"]
+        )
+        lines.append(f"  Core Types  : {desc}")
+
     # Global CPU
     if cpu is not None:
         lines.append(f"  CPU Total   : {format_bar(cpu)} ({os.cpu_count()} vCPUs)")
     else:
         lines.append("  CPU Total   : N/A")
+
+    # Average load per core type (hybrid CPUs only)
+    if per_core and cpu_info["groups"]:
+        for letter, cpus, _ in cpu_info["groups"]:
+            vals = [per_core[c] for c in cpus if c < len(per_core)]
+            if vals:
+                lines.append(f"  {letter}-cores avg : {format_bar(sum(vals) / len(vals))}")
+
+    # Per-core CPU
+    if show_cores and per_core:
+        hdr = "  Per-core    :"
+        if cpu_info["groups"]:
+            hdr += "  (P = performance core, E = efficiency core)"
+        lines.append(hdr)
+        lines.extend(format_per_core(per_core, width, core_types=cpu_info["core_types"]))
 
     # Global RAM
     if ram is not None:
@@ -277,18 +403,20 @@ def main():
     parser = argparse.ArgumentParser(description="Monitor CPU, GPU, RAM, VRAM, and Athena/ML workloads.")
     parser.add_argument("-w", "--watch", action="store_true", help="Live monitor continuously")
     parser.add_argument("-i", "--interval", type=float, default=1.0, help="Refresh interval in seconds (default: 1.0)")
+    parser.add_argument("--no-cores", action="store_true", help="Hide the per-core CPU utilization grid")
     args = parser.parse_args()
+    show_cores = not args.no_cores
 
     if args.watch:
         try:
             while True:
                 sys.stdout.write("\033[H\033[J")
-                print(display_stats(cpu_interval=min(0.2, args.interval)))
+                print(display_stats(cpu_interval=min(0.2, args.interval), show_cores=show_cores))
                 time.sleep(max(0.0, args.interval - 0.2))
         except KeyboardInterrupt:
             print("\nStopped.")
     else:
-        print(display_stats(cpu_interval=0.2))
+        print(display_stats(cpu_interval=0.2, show_cores=show_cores))
 
 
 if __name__ == "__main__":

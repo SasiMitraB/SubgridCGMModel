@@ -1,0 +1,83 @@
+<comment>
+problem   = Kelvin-Helmholtz instability, adiabatic (2D), AthenaK vs JAX-Fluids comparison
+reference = kh2d_cool.athinput with cooling off
+# Same box / phases / shear as athinputs/kh2d_cool.athinput, but:
+#   - no radiative cooling (no <hydro_srcterms>)
+#   - iprob = 1: deterministic multi-mode sine perturbation in vy (iprob = 2 uses Kokkos RNG,
+#     which cannot be reproduced in JAX-Fluids)
+#   - reflecting x2 walls on both sides (JAX-Fluids SYMMETRY), instead of the pgen's constant
+#     'user' boundary on ox2, which copies vy from the last active cell and has no JAX-Fluids
+#     equivalent
+# The resolution is set per run by kh2d_jaxfluids/run_comparison.sh.
+# The JAX-Fluids counterpart is kh2d_jaxfluids/run_jaxfluids.py.
+
+<job>
+basename  = KH
+
+<mesh>
+nghost    = 2
+nx1       = 128
+x1min     = -5.0
+x1max     = 5.0
+ix1_bc    = periodic
+ox1_bc    = periodic
+
+nx2       = 256
+x2min     = -10.0
+x2max     = 10.0
+ix2_bc    = reflect
+ox2_bc    = reflect
+
+nx3       = 1
+x3min     = -0.5
+x3max     = 0.5
+ix3_bc    = periodic
+ox3_bc    = periodic
+
+<meshblock>
+nx1       = 32
+nx2       = 32
+nx3       = 1
+
+<time>
+evolution  = dynamic
+integrator = rk2
+cfl_number = 0.4
+nlim       = -1
+tlim       = 10.0       # Myr
+ndiag      = 1000
+
+<hydro>
+eos         = ideal
+reconstruct = plm
+rsolver     = hllc
+nscalars    = 1         # the pgen requires >= 1; passive dye, not compared
+fofc        = false
+gamma       = 1.666667
+
+<problem>
+iprob     = 1           # tanh shear layer + sum of sin(2 pi n x / Lx), n = 5,10,18,25,32 in vy
+amp       = 0.05
+sigma     = 0.5
+vx_hot    = 28.18181822
+vx_cold   = -2.8181818
+a_char    = 0.125
+rho_cold  = 0.1
+rho_hot   = 0.001
+press     = 14.02645
+cold_frac = 0.5
+
+<units>
+length_cgs = 3.08568e+18  # 1 pc
+mass_cgs   = 4.91417e+31
+time_cgs   = 3.15576e+13  # 1 Myr
+mu         = 0.62
+
+<output1>
+file_type = hst
+dt        = 0.04
+
+<output2>
+file_type = bin
+variable  = hydro_w
+dt        = 0.25

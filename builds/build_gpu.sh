@@ -14,8 +14,11 @@
 # from the ones requested.
 #
 # Usage:
-#   builds/build_gpu.sh [--single] [--clean] [--problem NAME] [--arch ARCH]
+#   builds/build_gpu.sh [--single] [--clean] [--fmad] [--problem NAME] [--arch ARCH]
 #                       [--dir DIR] [-j N]
+#   --fmad     let nvcc contract a*b+c into FMAs (nvcc's default). Without it the build
+#              uses --fmad=false, which makes AthenaK bit-identical to the JAX solver
+#              (see numerics_check/); changing it reconfigures the build
 #   --problem  pgen name (default kh_radiative_cooling)
 #   --arch     Kokkos GPU arch (default ADA89 = RTX 4000 Ada; e.g. AMPERE80 for
 #              A100, AMPERE86, HOPPER90, VOLTA70)
@@ -30,6 +33,8 @@ ATHENAK_DIR="$(cd "${BUILDS_DIR}/../athenak" && pwd)"
 
 SINGLE=OFF
 CLEAN=0
+CXX_FLAGS="--fmad=false"
+
 PROBLEM=kh_radiative_cooling
 ARCH=ADA89
 BUILD_DIR=""
@@ -39,6 +44,7 @@ while [[ $# -gt 0 ]]; do
     case $1 in
         --single)  SINGLE=ON; shift ;;
         --clean)   CLEAN=1; shift ;;
+        --fmad)    CXX_FLAGS=""; shift ;;
         --problem) PROBLEM=$2; shift 2 ;;
         --arch)    ARCH=$2; shift 2 ;;
         --dir)     BUILD_DIR=$2; shift 2 ;;
@@ -101,7 +107,8 @@ cached() { sed -n "s/^$1:[A-Z]*=//p" "${CACHE}" 2>/dev/null; }
 if [[ -f "${CACHE}" && ${CLEAN} == 0 ]]; then
     if [[ "$(cached PROBLEM)" != "${PROBLEM}" \
        || "$(cached Kokkos_ARCH_${ARCH})" != "ON" \
-       || "$(cached Athena_SINGLE_PRECISION)" != "${SINGLE}" ]]; then
+       || "$(cached Athena_SINGLE_PRECISION)" != "${SINGLE}" \
+       || "$(cached CMAKE_CXX_FLAGS)" != "${CXX_FLAGS}" ]]; then
         echo "Cached configuration differs from the requested one; reconfiguring."
         CLEAN=1
     fi
@@ -114,6 +121,7 @@ echo " Problem        : ${PROBLEM}"
 echo " Precision      : $([[ ${SINGLE} == ON ]] && echo single || echo double)"
 echo " GPU arch       : ${ARCH} (${SM})"
 echo " CUDA           : ${CUDA_FOUND}"
+echo " CXX flags      : ${CXX_FLAGS:-(none; nvcc default --fmad=true)}"
 echo " Build dir      : ${BUILD_DIR}"
 echo " Mode           : $([[ ${CLEAN} == 1 || ! -f ${CACHE} ]] && echo 'clean configure + build' || echo incremental)"
 echo "========================================================================"
@@ -129,7 +137,8 @@ if [[ ! -f "${CACHE}" ]]; then
         -DKokkos_ENABLE_CUDA=ON \
         -DKokkos_ARCH_${ARCH}=ON \
         -DAthena_SINGLE_PRECISION="${SINGLE}" \
-        -DCMAKE_CXX_COMPILER="${NVCC_WRAPPER}"
+        -DCMAKE_CXX_COMPILER="${NVCC_WRAPPER}" \
+        -DCMAKE_CXX_FLAGS="${CXX_FLAGS}"
 fi
 
 cmake --build "${BUILD_DIR}" -j"${JOBS}"

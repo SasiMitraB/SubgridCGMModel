@@ -7,16 +7,19 @@
 # and loss.png.
 #
 # Usage: ./run_rvv_model.sh [training args, e.g. --every 2 --epochs 200 --w-shape 10]
+#        RVV_MODEL=models/conserved/rvv_model.py ./run_rvv_model.sh ...   (conserved inputs)
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-out="$root/outputs/rvv_$(date +%Y%m%d_%H%M%S)"
+model="${RVV_MODEL:-models/rvv_tensor_model.py}"
+tag=$([[ "$model" == *conserved* ]] && echo rvv_conserved || echo rvv)
+out="$root/outputs/${tag}_$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$out"
 cd "$root"
 
 echo "== training  ->  $out"
 source /home/sasi/Projects/SubgridCGMModel/venv/bin/activate
-python models/rvv_tensor_model.py --stencil 3 --out "$out/rvv_tensor_model.pkl" "$@" 2>&1 | tee "$out/train.log"
+python "$model" --stencil 3 --out "$out/rvv_tensor_model.pkl" "$@" 2>&1 | tee "$out/train.log"
 
 echo "== benchmarking"
 python benchmarking/plot_rvv_true_vs_pred.py --model "$out/rvv_tensor_model.pkl" --split val \

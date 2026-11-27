@@ -217,14 +217,20 @@ def loss_fn(params, x, y, f_floor, f_shape, w_trace, w_temp, w_shape):
     The w_* weights only apply with --weighting fixed; the default auto weighting
     (stencil.weighted) balances the three terms by their size.
     Returns (total, (trace, temp, shape))."""
-    z = apply(params, x)
+    trace, temp, shape = losses(apply(params, x), y, f_floor, f_shape)
+    return w_trace * trace + w_temp * temp + w_shape * shape, (trace, temp, shape)
+
+
+def losses(z, y, f_floor, f_shape):
+    """The (trace, temp, shape) terms of loss_fn from outputs z (B, nz, ny, nx, 6) and
+    targets y (B, 13, ...) = (f, S, log S); shared with models/conserved/rvv_model.py."""
     f = y[:, 0]
     trace = jnp.mean((-jax.nn.softplus(-z[..., 0]) - jnp.log(jnp.maximum(f, f_floor)))**2)
     temp = jnp.mean((-jax.nn.softplus(z[..., 0]) - jnp.log1p(-f))**2)
     z_true = jnp.einsum("...ij,kij->...k", unpack_S(y, start=7), BASIS)
     se = jnp.sum((z[..., 1:] - z_true)**2, axis=-1)
     shape = masked_mean(se, jnp.clip(f / f_shape, 0.0, 1.0))
-    return w_trace * trace + w_temp * temp + w_shape * shape, (trace, temp, shape)
+    return trace, temp, shape
 
 
 # ----------------------------------------------------------------------------- training

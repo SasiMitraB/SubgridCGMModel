@@ -144,14 +144,26 @@ def pad(x, h):
     return jnp.pad(x, ((0, 0), (0, 0), (0, 0), (h, h), (0, 0)), mode="edge")
 
 
+def stencil_conv(x, w0):
+    """VALID 3D convolution of (B, C, D, H, W) inputs with DHWIO weights w0 (k, k, k, C, O)
+    -> (B, D - k + 1, H - k + 1, W - k + 1, O), as one matmul over the k^3 shifted copies
+    of the input (im2col).  Same result as lax.conv_general_dilated with
+    ("NCDHW", "DHWIO", "NDHWC"), but ~1.7x faster to train on the GPU: cuDNN's 3D
+    convolution is slow for these small grids and channel counts."""
+    k = w0.shape[0]
+    nz, ny, nx = (s - k + 1 for s in x.shape[2:])
+    xt = jnp.moveaxis(x, 1, -1)  # NDHWC
+    cols = jnp.concatenate([xt[:, a:a + nz, b:b + ny, c:c + nx]
+                            for a in range(k) for b in range(k) for c in range(k)], axis=-1)
+    return cols @ w0.reshape(-1, w0.shape[-1])  # rows of w0 in (D, H, W, C) order, as cols
+
+
 def apply(params, x, w0=None):
     """(B, C, nz + 2h, ny + 2h, nx + 2h) normalised inputs padded by h = stencil // 2
     -> (B, nz, ny, nx, n_out).
     w0 replaces the stencil weights params[0]["w"], for models that constrain them."""
     w0 = params[0]["w"] if w0 is None else w0
-    z = jax.lax.conv_general_dilated(x, w0, (1, 1, 1), "VALID",
-                                     dimension_numbers=("NCDHW", "DHWIO", "NDHWC"))
-    z = jax.nn.gelu(z + params[0]["b"])
+    z = jax.nn.gelu(stencil_conv(x, w0) + params[0]["b"])
     for layer in params[1:-1]:
         z = jax.nn.gelu(z @ layer["w"] + layer["b"])
     return z @ params[-1]["w"] + params[-1]["b"]
